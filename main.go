@@ -55,13 +55,6 @@ func handleConn(conn net.Conn) {
 	}
 }
 
-type Request struct {
-	Method  string
-	Path    string
-	Version string
-	Headers map[string]string
-}
-
 func ReadRequest(br *bufio.Reader) (*Request, error) {
 
 	httpheader, err := br.ReadString('\n')
@@ -76,7 +69,7 @@ func ReadRequest(br *bufio.Reader) (*Request, error) {
 	}
 
 	request.Method = strings.TrimSpace(splieted[0])
-	request.Path = strings.TrimSpace(splieted[1])
+	request.Target = strings.TrimSpace(splieted[1])
 	request.Version = strings.TrimSpace(splieted[2])
 	request.Headers = make(map[string]string, 0)
 
