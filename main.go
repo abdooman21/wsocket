@@ -2,16 +2,13 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"flag"
-	"fmt"
-	"io"
 	"log"
 	"net"
 	"os"
-	"strings"
 
 	"github.com/abdooman21/sockts/chat"
+	httputils "github.com/abdooman21/sockts/utils"
 )
 
 func main() {
@@ -31,7 +28,7 @@ func main() {
 			log.Println("failed ", err)
 			continue
 		}
-		go chat.ChatSession(chat.NewTracedConn(conn, *trace))
+		go handleConn(chat.NewTracedConn(conn, *trace))
 	}
 }
 
@@ -39,64 +36,23 @@ func handleConn(conn net.Conn) {
 	defer conn.Close()
 
 	br := bufio.NewReader(conn)
-	for {
-		line, err := br.ReadString('\n')
-
-		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				log.Println("read error:", err)
-			}
+	req, err := httputils.ReadRequest(br)
+	if err != nil {
+		httputils.WriteHttpError(conn, "400 Bad Request", nil)
+		log.Printf("error on req , %s\n", err)
+		return
+	}
+	switch {
+	case httputils.HeaderHasToken(req.Headers.Get("Upgrade"), "websocket"):
+		if err := httputils.ServerHandshake(conn, req); err != nil {
+			log.Printf("handshake failed (%s): %v\n", conn.RemoteAddr(), err)
 			return
 		}
+		wsConn := &httputils.BufferedConn{Conn: conn, Br: br}
+		chat.ChatSession(wsConn)
 
-		payload := strings.TrimRight(line, "\r\n")
-		fmt.Fprintf(conn, "OK %d\n", len(payload))
-
+	default:
+		httputils.WriteHttpError(conn, "501 Not Implemented", nil)
+		return
 	}
-}
-
-func ReadRequest(br *bufio.Reader) (*Request, error) {
-
-	httpheader, err := br.ReadString('\n')
-	if err != nil {
-		return nil, err
-	}
-	request := Request{}
-	splieted := strings.Fields(httpheader)
-
-	if len(splieted) != 3 {
-		return nil, errors.New("badRequest")
-	}
-
-	request.Method = strings.TrimSpace(splieted[0])
-	request.Target = strings.TrimSpace(splieted[1])
-	request.Version = strings.TrimSpace(splieted[2])
-	request.Headers = make(map[string]string, 0)
-
-	for {
-		header, err := br.ReadString('\n')
-		if err != nil {
-			// if err == io.EOF {
-			// 	break
-			// }
-			return &request, err
-		}
-		le := len(header)
-		if (le < 2) || header[le-2] != '\r' {
-			continue
-		}
-		bef, aft, found := strings.Cut(strings.TrimSpace(header), ":")
-		if !found {
-			if header == "\r\n" {
-				break
-			}
-			continue
-		}
-
-		request.Headers[strings.ToLower(bef)] = aft
-
-	}
-
-	return &request, nil
-
 }

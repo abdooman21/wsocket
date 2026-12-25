@@ -5,6 +5,7 @@ import (
 	"net"
 
 	"github.com/abdooman21/sockts/chat"
+	httputils "github.com/abdooman21/sockts/utils"
 )
 
 func main() {
@@ -14,6 +15,8 @@ func main() {
 		log.Print("not Found", err)
 	}
 	defer conn.Close()
+
+	conn, err = httputils.ClientWebsocketHandshake(conn, "localhost:8090", "/chat")
 
 	chat.ChatSession(conn)
 }

@@ -1,4 +1,4 @@
-package main
+package httputils
 
 import (
 	"bufio"
@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const maxHeaderBytes = 8 * 1024
+const MaxHeaderBytes = 8 * 1024
 
 var (
 	ErrHeaderTooLarge = errors.New("http: header block exceeds 8192 bytes")
@@ -58,7 +58,7 @@ type Response struct {
 func ReadRequest(br *bufio.Reader) (*Request, error) {
 	totalBytes := 0
 
-	reqLine, n, err := readCRLFLine(br, maxHeaderBytes-totalBytes)
+	reqLine, n, err := readCRLFLine(br, MaxHeaderBytes-totalBytes)
 	totalBytes += n
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func ReadRequest(br *bufio.Reader) (*Request, error) {
 		return nil, fmt.Errorf("%w: %q", ErrMalformedLine, reqLine)
 	}
 
-	hdrs, _, err := readHeaders(br, maxHeaderBytes-totalBytes)
+	hdrs, _, err := readHeaders(br, MaxHeaderBytes-totalBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func ReadRequest(br *bufio.Reader) (*Request, error) {
 func ReadResponse(br *bufio.Reader) (*Response, error) {
 	totalBytes := 0
 
-	statusLine, n, err := readCRLFLine(br, maxHeaderBytes-totalBytes)
+	statusLine, n, err := readCRLFLine(br, MaxHeaderBytes-totalBytes)
 	totalBytes += n
 	if err != nil {
 		return nil, err
@@ -104,7 +104,7 @@ func ReadResponse(br *bufio.Reader) (*Response, error) {
 		return nil, fmt.Errorf("%w: invalid status code %q", ErrMalformedLine, codeStr)
 	}
 
-	hdrs, _, err := readHeaders(br, maxHeaderBytes-totalBytes)
+	hdrs, _, err := readHeaders(br, MaxHeaderBytes-totalBytes)
 	if err != nil {
 		return nil, err
 	}
