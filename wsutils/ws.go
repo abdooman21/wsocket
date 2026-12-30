@@ -65,7 +65,6 @@ func (o Opcode) String() string {
 }
 
 // ReadHeader reads one frame header from r and leaves the payload unread (M4).
-// Use io.ReadFull. A header cut off partway is io.ErrUnexpectedEOF.
 func ReadHeader(r io.Reader) (Header, error) {
 	var frame [2]byte
 	_, err := io.ReadFull(r, frame[:])
@@ -74,7 +73,7 @@ func ReadHeader(r io.Reader) (Header, error) {
 	}
 
 	opcode := frame[0] & 0b00001111
-	rsv := frame[0] & 0b01110000
+	rsv := (frame[0] & 0b01110000) >> 4
 	fin := frame[0] & 0b10000000
 	mask := frame[1] & 0b10000000
 	len7 := frame[1] & 0b01111111
@@ -101,7 +100,8 @@ func ReadHeader(r io.Reader) (Header, error) {
 	default:
 		header.Len = uint64(len7)
 	}
-	if mask == 1 {
+
+	if header.Masked {
 		var maskbits [4]byte
 		_, err = io.ReadFull(r, maskbits[:])
 		if err != nil {
@@ -116,10 +116,49 @@ func ReadHeader(r io.Reader) (Header, error) {
 // WriteFrame writes h and then payload to w (M5).
 // Use the shortest length form that fits.
 func WriteFrame(w io.Writer, h Header, payload []byte) error {
-	panic("TODO")
+	header := []byte{0, 0}
+	if h.Fin {
+		header[0] = header[0] | (0b10000000)
+	}
+	header[0] = header[0] | (h.Rsv << 4)
+	header[0] = header[0] | byte(h.Op)
+
+	switch {
+	case h.Len <= 125:
+		header[1] |= byte(h.Len)
+
+	case h.Len <= 65535:
+		header[1] |= 126
+
+		var extra [2]byte
+		binary.BigEndian.PutUint16(extra[:], uint16(h.Len))
+		header = append(header, extra[:]...)
+
+	default:
+		header[1] |= 127
+
+		var extra [8]byte
+		binary.BigEndian.PutUint64(extra[:], h.Len)
+		header = append(header, extra[:]...)
+	}
+	msg := header[:]
+
+	if h.Masked {
+		msg[1] = header[1] | (0b10000000)
+		msg = append(msg, h.Key[:]...)
+		msg = append(msg, payload...)
+		mask(h.Key, msg[len(msg)-len(payload):], 0)
+	} else {
+		msg = append(msg, payload...)
+	}
+	w.Write(msg)
+
+	return nil
 }
 
 // mask XORs p in place with key; offset is p's position in the whole payload (M7).
 func mask(key [4]byte, p []byte, offset int) {
-	panic("TODO")
+	for i := range p {
+		p[i] = key[(offset+i)%4] ^ p[i]
+	}
 }

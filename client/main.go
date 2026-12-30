@@ -4,8 +4,8 @@ import (
 	"log"
 	"net"
 
-	"github.com/abdooman21/sockts/chat"
 	httputils "github.com/abdooman21/sockts/utils"
+	"github.com/abdooman21/sockts/wsutils"
 )
 
 func main() {
@@ -22,5 +22,5 @@ func main() {
 		log.Print("Failed to start session: ", err)
 		return
 	}
-	chat.ChatSession(conn)
+	wsutils.WsSession(conn)
 }
