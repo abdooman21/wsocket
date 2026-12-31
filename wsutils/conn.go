@@ -65,8 +65,7 @@ func (c *Conn) Close(code uint16, reason string) error {
 	msg := make([]byte, 2)
 	binary.BigEndian.PutUint16(msg[:], code)
 	msg = append(msg, reason...)
-	return c.writeFrame(opClose, true, []byte{})
-
+	return c.sendClose(msg)
 }
 
 // readFrame reads one whole frame and returns its payload unmasked.

@@ -22,7 +22,7 @@ func Ws(conn net.Conn, isServer bool) {
 		for {
 			op, payload, err := c.ReadMessage() // will not return control Opcode
 			if err != nil {
-				if !errors.Is(err, io.EOF) {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, ErrClosed) {
 					log.Println("read error:", err)
 				}
 				return
