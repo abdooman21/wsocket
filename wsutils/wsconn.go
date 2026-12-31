@@ -9,73 +9,88 @@ import (
 	"log"
 	"net"
 	"os"
+	"time"
 )
 
-func WsSession(conn net.Conn) {
-
+func Ws(conn net.Conn, isServer bool) {
+	c := NewwsConn(conn, isServer)
 	defer conn.Close()
-
 	done := make(chan struct{})
-
+	alive := time.NewTicker(30 * time.Second)
 	go func() {
-		defer close(done)
 		for {
-			h, err := ReadHeader(conn)
+			defer close(done)
+			op, payload, err := c.ReadMessage()
 			if err != nil {
 				if !errors.Is(err, io.EOF) {
 					log.Println("read error:", err)
 				}
 				return
 			}
-			fmt.Printf("\rheader: %v\n> ", h)
-			if h.Fin {
-				return
+			switch op {
+			case opClose:
+				c.writeFrame(opClose, true, payload)
+			case opBinary:
+				fmt.Printf("msg: %v", payload)
+			case opText:
+				fmt.Printf("msg: %s", payload)
 			}
-			payloadlen := h.Len
-			msg := make([]byte, payloadlen)
-			io.ReadFull(conn, msg)
-			if h.Masked {
-				for i := range msg {
-					msg[i] ^= h.Key[i%4]
-				}
-			}
-
-			fmt.Printf("msg: %s\n", msg)
 
 		}
+	}()
+	defer alive.Stop()
 
+	for {
+		select {
+		case <-done:
+			return
+		case <-alive.C:
+			err := c.Ping(nil)
+			if err != nil {
+				return
+			}
+		}
+	}
+
+}
+
+func WsSession(conn net.Conn) {
+	c := NewwsConn(conn, false)
+	defer conn.Close()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			_, payload, err := c.ReadMessage()
+			if err != nil {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, ErrClosed) {
+					log.Println("read error:", err)
+				}
+				return
+			}
+			fmt.Printf("\rpeer: %s\n> ", payload)
+		}
 	}()
 
 	scanner := bufio.NewScanner(os.Stdin)
 	fmt.Print("> ")
 	for scanner.Scan() {
 		select {
-
 		case <-done:
 			return
 		default:
 		}
-		msg := scanner.Text()
-		if msg == "close" {
-			h := Header{}
-			h.Fin = true
-			h.Masked = true
-			h.Len = 0
-			h.Op = opClose
-			h.Rsv = 0
-			h.Key = generateMaskingKey()
-			WriteFrame(conn, h, []byte{})
+
+		text := scanner.Text()
+		if text == "close" {
+			if err := c.Close(1000, ""); err == nil {
+				conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+				<-done // wait for the server's close
+			}
 			return
 		}
-		Header := Header{}
-		Header.Len = uint64(len(msg))
-		Header.Key = generateMaskingKey()
-		Header.Masked = true
-		Header.Fin = false
-		Header.Op = opText
-		Header.Rsv = 0
-
-		if err := WriteFrame(conn, Header, []byte(msg)); err != nil {
+		if err := c.WriteMessage(opText, []byte(text)); err != nil {
 			log.Println("write error:", err)
 			return
 		}

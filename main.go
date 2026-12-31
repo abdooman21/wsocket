@@ -50,7 +50,7 @@ func handleConn(conn net.Conn) {
 			return
 		}
 		wsConn := &httputils.BufferedConn{Conn: conn, Br: br}
-		wsutils.WsSession(wsConn)
+		wsutils.Ws(wsConn, true)
 	case httputils.HeaderHasToken(req.Headers.Get("Upgrade"), "chat"):
 		wsConn := &httputils.BufferedConn{Conn: conn, Br: br}
 		chat.ChatSession(wsConn)

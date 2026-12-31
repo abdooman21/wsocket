@@ -22,7 +22,7 @@ type Conn struct {
 	closeSent  bool // guarded by writeMu
 }
 
-func NewConn(c net.Conn, isServer bool) *Conn {
+func NewwsConn(c net.Conn, isServer bool) *Conn {
 	return &Conn{conn: c, isServer: isServer, maxMessage: defaultMaxMessage}
 }
 
@@ -58,13 +58,13 @@ func (c *Conn) Ping(payload []byte) error {
 
 func (c *Conn) Close(code uint16, reason string) error {
 
-	msg := []byte{}
-	binary.BigEndian.PutUint16(msg, code)
-
-	if len(reason) > 125 {
+	if len(reason) > 123 {
 		return errors.New("len of close msg should be less than 126")
 	}
 
+	msg := make([]byte, 2)
+	binary.BigEndian.PutUint16(msg[:], code)
+	msg = append(msg, reason...)
 	return c.writeFrame(opClose, true, []byte{})
 
 }
@@ -102,8 +102,8 @@ func (c *Conn) readFrame() (Header, []byte, error) {
 	return h, payload, nil
 }
 
-// ReadMessage returns the next whole text or binary message.
-// Control frames that arrive on the way are handled here.
+// returns messages (text/binary) not control Op codes
+// controls are handeled in this function
 func (c *Conn) ReadMessage() (Opcode, []byte, error) {
 	var (
 		op      Opcode // opcode of the message being assembled
