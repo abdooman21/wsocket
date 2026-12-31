@@ -18,9 +18,9 @@ func Ws(conn net.Conn, isServer bool) {
 	done := make(chan struct{})
 	alive := time.NewTicker(30 * time.Second)
 	go func() {
+		defer close(done)
 		for {
-			defer close(done)
-			op, payload, err := c.ReadMessage()
+			op, payload, err := c.ReadMessage() // will not return control Opcode
 			if err != nil {
 				if !errors.Is(err, io.EOF) {
 					log.Println("read error:", err)
@@ -28,8 +28,7 @@ func Ws(conn net.Conn, isServer bool) {
 				return
 			}
 			switch op {
-			case opClose:
-				c.writeFrame(opClose, true, payload)
+
 			case opBinary:
 				fmt.Printf("msg: %v", payload)
 			case opText:
@@ -38,8 +37,8 @@ func Ws(conn net.Conn, isServer bool) {
 
 		}
 	}()
-	defer alive.Stop()
 
+	defer alive.Stop()
 	for {
 		select {
 		case <-done:
